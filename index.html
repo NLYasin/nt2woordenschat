@@ -1798,7 +1798,11 @@ body { zoom:1 !important; }
       </div>
       <button class="btn-settings full" onclick="copyClaudeTemplate(this)"><svg class="ic"><use href="#i-message"/></svg>Claude talimatını kopyala</button>
       <textarea id="new-cards-input" placeholder='[{"date":"29/09", "type":"woord", "dutch":"...", "turkish":"...", "uitleg":"...", "note":"...", "examples":[...], "legal":null, "is_legal":false, "tema":"opleiding"}]' style="width:100%; min-height:120px; background:var(--bg3); border:1px solid var(--border); border-radius:8px; padding:10px; color:var(--text); font-family:var(--mono); font-size:calc(12px * var(--ui-scale)); resize:vertical;"></textarea>
-      <button class="btn-settings primary full" onclick="addNewCards()"><svg class="ic"><use href="#i-plus"/></svg>Kartları Ekle</button>
+      <div class="settings-row" style="flex-direction:column;align-items:stretch;gap:8px;margin:12px 0;">
+<label for="new-cards-file">JSON dosyasından içe aktar (önerilir)</label>
+<input id="new-cards-file" type="file" accept=".json,application/json,text/plain" onchange="importCardsJsonFile(event)" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;">
+<small style="color:var(--text2);">Büyük kelime listelerinde kopyala-yapıştır yerine dosya seçin.</small></div>
+<button class="btn-settings primary full" onclick="addNewCards()"><svg class="ic"><use href="#i-plus"/></svg>Kartları Ekle</button>
     </div>
     <div class="settings-status" id="newcards-status"></div>
   </div>
@@ -4050,6 +4054,32 @@ async function checkConnection() {
 // ════════════════════════════════════════
 // YENİ KART EKLEME (Claude'dan gelen JSON'u içe aktarma)
 // ════════════════════════════════════════
+// Doğrudan dosya seçimi kopyalama kaynaklı bozulmayı önler.
+async function importCardsJsonFile(event) {
+ const file = event.target.files && event.target.files[0];
+ if (!file) return;
+ const statusEl = document.getElementById('newcards-status');
+ try {
+  const raw = await file.text();
+  const parsed = JSON.parse(cleanCardJson(raw));
+  if (!Array.isArray(parsed)) throw new Error('Dosya [ ] içinde bir JSON dizisi olmalı.');
+  document.getElementById('new-cards-input').value = JSON.stringify(parsed);
+  statusEl.className = 'settings-status show loading';
+  statusEl.textContent = file.name + ': ' + parsed.length + ' kart kontrol edildi. Yükleniyor...';
+  await addNewCards();
+ } catch(e) {
+  statusEl.className = 'settings-status show err';
+  statusEl.textContent = '❌ JSON dosyası okunamadı: ' + e.message;
+ } finally { event.target.value = ''; }
+}
+function cleanCardJson(raw) {
+ let s = String(raw || '').replace(/^\uFEFF/, '').trim();
+ if (s.startsWith('```')) {
+  const firstNewline = s.indexOf('\n');
+  if (firstNewline >= 0) s = s.slice(firstNewline + 1).replace(/\n\s*```\s*$/, '').trim();
+ }
+ return s;
+}
 async function addNewCards() {
   const input = document.getElementById('new-cards-input');
   const statusEl = document.getElementById('newcards-status');
@@ -4062,7 +4092,7 @@ async function addNewCards() {
   statusEl.className = 'settings-status show loading';
   statusEl.textContent = '⏳ Kontrol ediliyor...';
   try {
-    const newCards = JSON.parse(raw);
+    const newCards = JSON.parse(cleanCardJson(raw));
     if (!Array.isArray(newCards)) throw new Error('JSON bir liste (array) olmalı, [ ] içinde.');
     if (!newCards.length) throw new Error('Liste boş.');
     // Basit doğrulama
@@ -5222,7 +5252,7 @@ claudeTemplateText=function(){return basePrompt28().replace('Kurallar:',`Kuralla
 - NT2 ve eğitim terimlerinin Türkçede birebir karşılığı yoksa yakın kavramı ver ve farkı notta açıkla.`);};
 const baseAddCards28=addNewCards;
 addNewCards=async function(){
- const field=document.getElementById('new-cards-input');let input;try{input=JSON.parse(field.value);}catch(_){return baseAddCards28();}
+ const field=document.getElementById('new-cards-input');let input;try{input=JSON.parse(cleanCardJson(field.value));}catch(_){return baseAddCards28();}
  const before=new Set(CARDS.map(c=>c.id));await baseAddCards28();
  if(!field.value&&Array.isArray(input)){for(const c of CARDS.filter(c=>!before.has(c.id))){const raw=input.find(x=>norm28(x.dutch)===norm28(c.dutch));if(raw)state28('cardmeta:'+c.id,{raw:raw.raw||raw.dutch,needsReview:!!raw.needs_review,practice:raw.practice||{},custom:true});}CARDS=CARDS.map(enrich28);cacheCards();renderAll();updateStats();}
 };
